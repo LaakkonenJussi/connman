@@ -314,12 +314,19 @@ static void set_vpn_routes(struct gateway_data *new_gateway,
 		else if (gateway)
 			config->vpn_ip = g_strdup(gateway);
 
+		DBG("vpn_ip %s", config->vpn_ip);
+
 		params = g_try_malloc(sizeof(struct get_gateway_params));
 		if (!params)
 			return;
 
 		params->vpn_index = index;
-		params->vpn_gateway = g_strdup(gateway);
+		if (gateway)
+			params->vpn_gateway = g_strdup(gateway);
+		else if (config->vpn_ip)
+			params->vpn_gateway = g_strdup(config->vpn_ip);
+		else
+			DBG("No gateway/vpn_ip to set");
 
 		/*
 		 * Find the gateway that is serving the VPN link
