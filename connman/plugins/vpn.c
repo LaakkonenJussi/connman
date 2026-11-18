@@ -530,6 +530,11 @@ static int errorstr2val(const char *error) {
 	if (g_strcmp0(error, CONNMAN_ERROR_INTERFACE ".OperationCanceled") == 0)
 		return -ECANCELED;
 
+	if (g_strcmp0(error,
+			CONNMAN_ERROR_INTERFACE ".AddressFamilyNotSupported")
+			== 0)
+		return -EAFNOSUPPORT;
+
 	return -ECONNREFUSED;
 }
 
@@ -589,6 +594,7 @@ static void connect_reply(DBusPendingCall *call, void *user_data)
 							false);
 			/* fall-through */
 		case -ENOLINK: /* vpnd reports that connmand is not online. */
+		case -EAFNOSUPPORT: /* AF is not supported on transport. */
 		case -EISCONN:
 		case -ECONNREFUSED:
 		default:
