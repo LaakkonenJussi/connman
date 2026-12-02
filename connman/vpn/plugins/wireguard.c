@@ -224,6 +224,7 @@ static int get_endpoint_addr(const char *host, const char *port, int flags,
 	struct addrinfo hints;
 	struct addrinfo *result = NULL, *rp;
 	int unsupported_family_count = 0;
+	bool supported_family_found = false;
 	int sk;
 	int err;
 
@@ -257,17 +258,15 @@ static int get_endpoint_addr(const char *host, const char *port, int flags,
 			continue;
 		}
 
+		supported_family_found = true;
+
 		sk = socket(rp->ai_family, rp->ai_socktype, rp->ai_protocol);
 		if (sk < 0)
 			continue;
 		if (connect(sk, rp->ai_addr, rp->ai_addrlen) != -1) {
 			/* success */
 			close(sk);
-			err = 0;
 			break;
-		} else {
-			/* Record err to separate from unsupported IP family. */
-			err = -errno;
 		}
 
 		close(sk);
@@ -278,8 +277,12 @@ static int get_endpoint_addr(const char *host, const char *port, int flags,
 							strerror(errno));
 		freeaddrinfo(result);
 
-		/* No address found but unsupported were detected. */
-		if (!err && unsupported_family_count)
+		/*
+		 * Report AF not supported only when there are unconnectable
+		 * addresses and unsupported were detected. Otherwise it is an
+		 * unreachable address.
+		 */
+		if (!supported_family_found && unsupported_family_count)
 			return -EAFNOSUPPORT;
 
 		return -EHOSTUNREACH;
