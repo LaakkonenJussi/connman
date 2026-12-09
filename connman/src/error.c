@@ -200,5 +200,6 @@ DBusMessage *__connman_error_operation_canceled(DBusMessage *msg)
 DBusMessage *__connman_error_af_not_supported(DBusMessage *msg)
 {
 	return g_dbus_create_error(msg, CONNMAN_ERROR_INTERFACE
-				".AfNoSupport", "Address family not supported");
+				".AddressFamilyNotSupported",
+				"Address family not supported");
 }
