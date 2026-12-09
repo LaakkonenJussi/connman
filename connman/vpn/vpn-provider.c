@@ -291,31 +291,38 @@ static bool set_default_service(const char *path)
 		return false;
 	}
 
+	/*
+	 * Always do a support level reset even when the path does not change
+	 * in the vpnd records. This is due to the case that there may be some
+	 * change on the current service so to ensure that full properties are
+	 * retried and change is propagated.
+	 */
 	reset_ip_support_level();
 
-	if (g_strcmp0(connman_default_service_path, path)) {
-		g_free(connman_default_service_path);
-
-		/* When there is no default service it has an empty path. */
-		if (!*path) {
-			DBG("empty default service path = no service");
-			connman_default_service_path = NULL;
-			/* Does only unregister with a NULL path. */
-			register_default_service_signals();
-			return true;
-		}
-
-		connman_default_service_path = g_strdup(path);
-
-		DBG("new default service %s", connman_default_service_path);
+	if (!g_strcmp0(connman_default_service_path, path)) {
+		DBG("No change in default service, retry properties from %s",
+						connman_default_service_path);
 		get_connman_default_service_properties();
-		register_default_service_signals();
 
 		return true;
 	}
 
-	DBG("retry properties from %s", connman_default_service_path);
+	g_free(connman_default_service_path);
+
+	/* When there is no default service it has an empty path. */
+	if (!*path) {
+		DBG("empty default service path = no service");
+		connman_default_service_path = NULL;
+		/* Does only unregister with a NULL path. */
+		register_default_service_signals();
+		return true;
+	}
+
+	connman_default_service_path = g_strdup(path);
+
+	DBG("new default service %s", connman_default_service_path);
 	get_connman_default_service_properties();
+	register_default_service_signals();
 
 	return true;
 }
