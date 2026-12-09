@@ -530,6 +530,11 @@ static int errorstr2val(const char *error) {
 	if (g_strcmp0(error, CONNMAN_ERROR_INTERFACE ".OperationCanceled") == 0)
 		return -ECANCELED;
 
+	if (g_strcmp0(error,
+			CONNMAN_ERROR_INTERFACE ".AddressFamilyNotSupported")
+			== 0)
+		return -EAFNOSUPPORT;
+
 	return -ECONNREFUSED;
 }
 
