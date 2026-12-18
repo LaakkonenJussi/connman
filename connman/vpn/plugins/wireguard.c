@@ -75,6 +75,22 @@ struct wireguard_info {
 	guint route_setup_id;
 	guint handshake_check_id;
 	vpn_provider_connect_cb_t cb;
+
+	/*
+	 * These should be in the struct wg_peer but wg_get_device() is needed
+	 * to be used to get the handshake and tx/rx content updated and it
+	 * does create a new struct for every request thus losing the old data.
+	 *
+	 * TODO: figure out how to include these in struct wg_peer without
+	 * massive changes to the libwireguard.c
+	 */
+	uint64_t last_rx_bytes;
+	uint64_t last_tx_bytes;
+	/*
+	 * This is recorded prior to reresolve to differentiate between DSN and
+	 * network error.
+	 */
+	uint64_t reresolve_last_rx_bytes;
 };
 
 struct sockaddr_u {
@@ -103,16 +119,7 @@ struct {
 
 static uint64_t handshake_max_diff = HANDSHAKE_DEFAULT_MAX_DIFF * NSEC_MULTIP;
 
-/*
- * These should be in the struct wg_peer but wg_get_device() is needed to be
- * used to get the handshake and tx/rx content updated and it does create a
- * new struct for every request thus losing the old data.
- *
- * TODO: figure out how to include these in struct wg_peer without massive
- * changes to the libwireguard.c
- */
-static uint64_t last_rx_bytes = 0;
-static uint64_t last_tx_bytes = 0;
+
 
 static struct wireguard_info *create_private_data(struct vpn_provider *provider)
 {
@@ -686,6 +693,12 @@ static void resolve_endpoint_cb(GResolvResultStatus status,
 	case G_RESOLV_RESULT_STATUS_NO_ANSWER:
 	case G_RESOLV_RESULT_STATUS_NO_RESPONSE: /* Timeout */
 	case G_RESOLV_RESULT_STATUS_SERVER_FAILURE:
+		if (info->peer.rx_bytes == info->reresolve_last_rx_bytes) {
+			DBG("no data received, add resolve failure as error");
+			vpn_provider_add_error(info->provider,
+					VPN_PROVIDER_ERROR_CONNECT_FAILED);
+		}
+
 		DBG("retry DNS reresolve, status code %d", status);
 		run_dns_reresolve(info);
 		return;
@@ -767,7 +780,7 @@ static void resolve_endpoint_cb(GResolvResultStatus status,
 	run_route_setup(info, 0);
 }
 
-static bool handshake_is_valid(wg_peer *peer)
+static bool handshake_is_valid(struct wireguard_info *info, wg_peer *peer)
 {
 	struct timespec ts = { 0 };
 	uint64_t handshake;
@@ -791,17 +804,17 @@ static bool handshake_is_valid(wg_peer *peer)
 		return false;
 
 	DBG("received %"PRIu64" / last %"PRIu64, peer->rx_bytes,
-					last_rx_bytes);
+					info->last_rx_bytes);
 	DBG("sent     %"PRIu64" / last %"PRIu64, peer->tx_bytes,
-					last_tx_bytes);
+					info->last_tx_bytes);
 
 	diff = current - handshake;
 	if (diff > handshake_max_diff) {
 		DBG("last handshake was over %us ago",
 					HANDSHAKE_DEFAULT_MAX_DIFF);
 
-		if (peer->rx_bytes == last_rx_bytes &&
-					peer->tx_bytes > last_tx_bytes) {
+		if (peer->rx_bytes == info->last_rx_bytes &&
+					peer->tx_bytes > info->last_tx_bytes) {
 			DBG("no data received, handshake is not valid");
 			valid = false;
 		}
@@ -811,8 +824,8 @@ static bool handshake_is_valid(wg_peer *peer)
 		/* Update data since last valid handshake. */
 		DBG("update last rx/tx bytes");
 
-		last_rx_bytes = peer->rx_bytes;
-		last_tx_bytes = peer->tx_bytes;
+		info->last_rx_bytes = peer->rx_bytes;
+		info->last_tx_bytes = peer->tx_bytes;
 	} else {
 		DBG("no update to last rx/tx bytes");
 	}
@@ -861,7 +874,7 @@ static gboolean wg_handshake_check_cb(gpointer user_data)
 					peer->last_handshake_time.tv_nsec) {
 			handshake_count++;
 
-			if (handshake_is_valid(peer))
+			if (handshake_is_valid(info, peer))
 				valid_handshakes++;
 		}
 	}
@@ -945,6 +958,7 @@ static gboolean wg_dns_reresolve_cb(gpointer user_data)
 	info->resolv_id = vpn_util_resolve_hostname(info->resolv,
 						info->endpoint_fqdn,
 						resolve_endpoint_cb, info);
+	info->reresolve_last_rx_bytes = info->peer.rx_bytes;
 
 	err = vpn_util_get_resolve_error(info->resolv);
 	if (!info->resolv_id && err) {
@@ -1049,8 +1063,6 @@ static int wg_connect(struct vpn_provider *provider,
 	int family;
 
 	info = create_private_data(provider);
-
-	last_rx_bytes = last_tx_bytes = 0;
 
 	DBG("");
 
