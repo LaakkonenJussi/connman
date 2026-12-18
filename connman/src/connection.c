@@ -232,6 +232,7 @@ static void get_gateway_cb(const char *gateway, int index, void *user_data)
 	struct gateway_config *config;
 	struct gateway_data *data;
 	struct get_gateway_params *params = user_data;
+	const char *vpn_phy_ip;
 	int family;
 
 	if (index < 0)
@@ -274,7 +275,19 @@ static void get_gateway_cb(const char *gateway, int index, void *user_data)
 	else
 		config->vpn_phy_index = index;
 
-	DBG("vpn %s phy index %d", config->vpn_ip, config->vpn_phy_index);
+	vpn_phy_ip = __connman_ipconfig_get_gateway_from_index(
+				config->vpn_phy_index, family == AF_INET ?
+					CONNMAN_IPCONFIG_TYPE_IPV4 :
+					CONNMAN_IPCONFIG_TYPE_IPV6);
+	if (vpn_phy_ip) {
+		if (config->vpn_phy_ip)
+			g_free(config->vpn_phy_ip);
+
+		config->vpn_phy_ip = g_strdup(vpn_phy_ip);
+	}
+
+	DBG("vpn %s phy index %d phy ip %s", config->vpn_ip,
+					config->vpn_phy_index, vpn_phy_ip);
 
 out:
 	g_free(params->vpn_gateway);
@@ -560,8 +573,10 @@ static struct gateway_data *add_gateway(struct connman_service *service,
 			g_free(config->vpn_phy_ip);
 			config->vpn_phy_ip = g_strdup(old_config->vpn_phy_ip);
 
-			connman_inet_del_host_route(old_config->vpn_phy_index,
-							old_config->vpn_phy_ip);
+			if (config->vpn_phy_ip)
+				connman_inet_del_host_route(
+						config->vpn_phy_index,
+						config->vpn_phy_ip);
 		}
 
 		DBG("Replacing gw %p ipv4 %p ipv6 %p", old,
