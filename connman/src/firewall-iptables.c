@@ -245,7 +245,7 @@ static int delete_managed_chain(int family, const char *table_name, int id)
 	if (err < 0)
 		goto out;
 
-	err =  __connman_iptables_delete_chain(family, table_name,
+	err = __connman_iptables_delete_chain(family, table_name,
 					managed_chain);
 
 out:
@@ -374,7 +374,7 @@ static int delete_managed_rule(int family, const char *table_name,
 
 	err = __connman_iptables_delete(family, table_name, managed_chain,
 				full_rule ? full_rule : rule_spec);
-	
+
 	if (err < 0)
 		DBG("table %s managed rule %s was not removed from ip%stables",
 			table_name, full_rule ? full_rule : rule_spec,
@@ -478,8 +478,8 @@ static int enable_rule(struct fw_rule *rule)
 err:
 	connman_warn("failed to add rule to iptables: id: %d IP family: %d "
 				"table: %s chain: %s interface: %s rule: %s",
-				rule->id, rule->family, rule->table, rule->chain,
-				rule->ifname, rule->rule_spec);
+				rule->id, rule->family, rule->table,
+				rule->chain, rule->ifname, rule->rule_spec);
 	return err;
 }
 
@@ -494,15 +494,15 @@ static int disable_rule(struct fw_rule *rule)
 					rule->ifname, rule->rule_spec);
 	if (err < 0) {
 		connman_error("pre-commit: Cannot remove previously installed "
-			"iptables rules: %s", strerror(-err));
+					"iptables rules: %s", strerror(-err));
 		return err;
 	}
 
 	err = __connman_iptables_commit(rule->family, rule->table);
-	
+
 	if (err < 0) {
 		connman_error("Cannot remove previously installed "
-			"iptables rules: %s", strerror(-err));
+					"iptables rules: %s", strerror(-err));
 		return err;
 	}
 
@@ -867,7 +867,7 @@ static void flush_table(int family, const char *table_name)
 
 	err = __connman_iptables_iterate_chains(family, table_name,
 					iterate_chains_cb, &chains);
-	
+
 	if (err < 0)
 		DBG("table %s cannot iterate chains", table_name);
 
@@ -878,7 +878,7 @@ static void flush_table(int family, const char *table_name)
 						builtin_chains[id]);
 
 		rule = g_strdup_printf("-j %s", managed_chain);
-		
+
 		err = __connman_iptables_delete(family, table_name,
 						builtin_chains[id],
 						rule);
@@ -891,15 +891,15 @@ static void flush_table(int family, const char *table_name)
 
 		err = __connman_iptables_flush_chain(family, table_name,
 						managed_chain);
-		
+
 		if (err < 0) {
 			connman_warn("Failed to flush chain '%s': %s",
 				managed_chain, strerror(-err));
 		}
-		
+
 		err = __connman_iptables_delete_chain(family, table_name,
 						managed_chain);
-		
+
 		if (err < 0) {
 			connman_warn("Failed to delete chain '%s': %s",
 				managed_chain, strerror(-err));
@@ -1015,7 +1015,7 @@ static gpointer copy_fw_rule(gconstpointer src, gpointer data)
 	const struct fw_rule *old;
 	struct fw_rule *new;
 	char *ifname;
-	
+
 	old = src;
 	ifname = data;
 
@@ -1052,14 +1052,13 @@ static struct firewall_context *clone_firewall_context(
 
 	if (!ctx || !ifname)
 		return NULL;
-	
+
 	clone = __connman_firewall_create();
-	
 	if (!clone)
 		return NULL;
-	
+
 	clone->rules = g_list_copy_deep(ctx->rules, copy_fw_rule, ifname);
-	
+
 	return clone;
 }
 
@@ -1084,7 +1083,7 @@ static int enable_dynamic_rules(struct connman_service *service)
 	/* Not found, check if it has dynamic rules configured */
 	if (!ctx) {
 		type = connman_service_get_type(service);
-		
+
 		/* No rules set for this type */
 		if (!has_dynamic_rules_set(type))
 			return 0;
@@ -1142,9 +1141,7 @@ static int disable_dynamic_rules(struct connman_service *service)
 	identifier = connman_service_get_identifier(service);
 
 	ctx = g_hash_table_lookup(current_dynamic_rules, identifier);
-
-	/* No rules set, no error */
-	if (!ctx)
+	if (!ctx) /* No rules set, no error */
 		return 0;
 
 	if (!ctx->enabled)
@@ -1173,7 +1170,6 @@ static void service_state_changed(struct connman_service *service,
 	case CONNMAN_SERVICE_STATE_FAILURE:
 	case CONNMAN_SERVICE_STATE_DISCONNECT:
 		err = disable_dynamic_rules(service);
-
 		if (err == -EALREADY)
 			DBG("dynamic firewall already disabled for service %p",
 						service);
@@ -1185,7 +1181,6 @@ static void service_state_changed(struct connman_service *service,
 	case CONNMAN_SERVICE_STATE_READY:
 	case CONNMAN_SERVICE_STATE_ONLINE:
 		err = enable_dynamic_rules(service);
-
 		if (err == -EALREADY)
 			DBG("dynamic firewall already enabled for service %p",
 						service);
@@ -1269,29 +1264,32 @@ static void tethering_changed(struct connman_technology *tech, bool on)
 	struct firewall_context *ctx;
 	enum connman_service_type type;
 	const char *identifier;
+	const char *typestr;
 	char *ifname = NULL;
 	char *hash;
 	int err;
-	
+
 	DBG("technology %p %s", tech, on ? "on" : "off");
-	
+
 	if (!tech)
 		return;
-	
+
 	/* This is not set if the configuration has not been loaded */
 	if (!current_dynamic_rules)
 		return;
 
 	type = __connman_technology_get_type(tech);
 	identifier = __connman_technology_get_tethering_ident(tech);
-	
+
 	/* This is known to happen with usb tethering, no ident exists */
 	if (!identifier)
 		identifier = DEFAULT_TETHERING_IDENT;
-	
+
+	typestr = __connman_service_type2string(type);
+
 	DBG("tethering ident %s type %s", identifier,
-				__connman_service_type2string(type));
-	
+						typestr ? typestr : "unknown");
+
 	ctx = g_hash_table_lookup(current_dynamic_rules, identifier);
 
 	/* Not found, create new. */
@@ -1450,7 +1448,6 @@ static void device_status_changed(struct connman_device *device, bool on)
 
 	/* It is safer to dup the interface name than to remove const */
 	ifname = g_strdup(connman_device_get_string(device, "Interface"));
-
 	if (!ifname) {
 		DBG("no interface for device %p", device);
 		return;
@@ -1459,7 +1456,6 @@ static void device_status_changed(struct connman_device *device, bool on)
 	DBG("device %s %s", ifname, on ? "up" : "down");
 
 	ctx = g_hash_table_lookup(current_dynamic_rules, ifname);
-
 	/* Not found, create new. */
 	if (!ctx) {
 		if (!on)
@@ -1514,6 +1510,7 @@ static void device_status_changed(struct connman_device *device, bool on)
 			DBG("reused device firewall for %s", ifname);
 		}
 	}
+
 	if (on)
 		err = firewall_enable_rules(ctx);
 	else
@@ -1552,15 +1549,16 @@ static bool validate_iptables_rule(int family, const char *group,
 			const char *rule_spec)
 {
 	bool allow_dynamic = false;
-	
+
 	if (group && !g_strcmp0(group, GROUP_GENERAL))
 		allow_dynamic = true;
-	
-	return __connman_iptables_validate_rule(family, allow_dynamic, rule_spec);
+
+	return __connman_iptables_validate_rule(family, allow_dynamic,
+								rule_spec);
 }
 
-typedef int (*add_rules_cb_t)(int family, const char *filename, const char *group,
-						int chain_id, char** rules);
+typedef int (*add_rules_cb_t)(int family, const char *filename,
+				const char *group, int chain_id, char** rules);
 
 static int add_dynamic_rules_cb(int family, const char *filename,
 				const char *group, int chain_id, char** rules)
@@ -1582,7 +1580,6 @@ static int add_dynamic_rules_cb(int family, const char *filename,
 		dynamic_rules[service_type] = __connman_firewall_create();
 
 	for(i = 0; rules[i]; i++) {
-
 		DBG("processing IP family %d rule tech %s chain %s rule %s",
 					family, group, builtin_chains[chain_id],
 					rules[i]);
@@ -1645,7 +1642,6 @@ static int add_general_rules_cb(int family, const char *filename,
 		table = "mangle";
 
 	for (i = 0; rules[i]; i++) {
-
 		if (!g_utf8_validate(rules[i], -1, NULL)) {
 			DBG("skipping rule, not valid UTF8");
 			continue;
@@ -1801,7 +1797,7 @@ static int add_rules_from_group(const char *filename, GKeyFile *config,
 
 				count = cb(afs[i], filename, group, chain,
 							rules);
-			
+
 				if (count < 0) {
 					DBG("cannot add rules from config");
 					err = -EINVAL;
@@ -1873,7 +1869,7 @@ static bool check_config_key(const char* group, const char* key)
 						supported_policies[i]);
 				return true;
 			}
-			
+
 			if (!g_strcmp0(key, supported_policiesv6[i])) {
 				DBG("match key %s chain %s", key,
 						supported_policiesv6[i]);
@@ -1891,7 +1887,7 @@ static bool check_config_group(const char *group)
 {
 	const char *type_str;
 	enum connman_service_type type;
-	
+
 	if (!g_strcmp0(group, GROUP_GENERAL) ||
 				!g_strcmp0(group, GROUP_MANGLE) ||
 				!g_strcmp0(group, GROUP_TETHERING)) {
@@ -1902,7 +1898,6 @@ static bool check_config_group(const char *group)
 	for (type = CONNMAN_SERVICE_TYPE_UNKNOWN;
 				type < MAX_CONNMAN_SERVICE_TYPES; type++) {
 			type_str = __connman_service_type2string(type);
-
 			if (!type_str)
 				continue;
 
@@ -1945,7 +1940,6 @@ static bool check_dynamic_rules(GKeyFile *config)
 			type < MAX_CONNMAN_SERVICE_TYPES; type++) {
 
 		group = __connman_service_type2string(type);
-
 		if (!group)
 			continue;
 
@@ -2015,7 +2009,6 @@ static int enable_general_firewall_policies(int family, char **policies)
 						policies[i-1]);
 
 			err = __connman_iptables_commit(family, table);
-
 			if (err) {
 				DBG("commit failed, IP family %d table %s",
 							family, table);
@@ -2060,14 +2053,12 @@ static int enable_general_firewall()
 	}
 
 	err = enable_general_firewall_policies(AF_INET,
-				general_firewall->policies);
-
+						general_firewall->policies);
 	if (err)
 		DBG("cannot enable IPv4 iptables policies, err %d", err);
 
 	err = enable_general_firewall_policies(AF_INET6,
-				general_firewall->policiesv6);
-
+						general_firewall->policiesv6);
 	if (err)
 		DBG("cannot enable IPv6 iptables policies, err %d", err);
 
@@ -2119,7 +2110,6 @@ static int load_general_firewall_policies(int family, GKeyFile *config,
 
 		load_policy = __connman_config_get_string(config,
 					GROUP_GENERAL, policy, &error);
-
 		if (!load_policy) {
 			DBG("no policy set for IP family %d chain %s", family,
 						builtin_chains[i]);
@@ -2170,7 +2160,7 @@ static int init_general_firewall_policies(GKeyFile *config)
 
 	if (!general_firewall->restore_policies)
 		return -ENOMEM;
-	
+
 	if (!general_firewall->policiesv6)
 		general_firewall->policiesv6 = g_try_new0(char*,
 					GENERAL_FIREWALL_POLICIES);
@@ -2370,7 +2360,6 @@ static int restore_policies(int family, char **policies, char **set_policies)
 	for (i = NF_IP_LOCAL_IN; i < NF_IP_NUMHOOKS - 1; i++) {
 		/* Policy is changed only if it has been set */
 		if (policies[i-1]) {
-
 			g_free(policies[i-1]);
 
 			if (!set_policies[i-1])
@@ -2382,7 +2371,6 @@ static int restore_policies(int family, char **policies, char **set_policies)
 							table,
 							builtin_chains[i],
 							set_policies[i-1]);
-
 				if (err) {
 					/* Ignore this and continue with next */
 					DBG("cannot restore chain %s policy %s",
@@ -2391,7 +2379,6 @@ static int restore_policies(int family, char **policies, char **set_policies)
 				} else {
 					commit_err = __connman_iptables_commit(
 								family, table);
-
 					if (commit_err) {
 						DBG("cannot commit policy "
 							"restore on chain %s "
@@ -2423,10 +2410,10 @@ static void cleanup_general_firewall()
 
 	if (general_firewall->ctx->enabled) {
 		err = firewall_disable_rules(general_firewall->ctx);
-
 		if (err)
 			DBG("Cannot disable generic firewall rules");
 	}
+
 	__connman_firewall_destroy(general_firewall->ctx);
 	general_firewall->ctx = NULL;
 
@@ -2484,7 +2471,6 @@ static void firewall_failsafe(const char *chain_name, void *user_data)
 
 	err = __connman_iptables_change_policy(family, "filter", chain_name,
 				"ACCEPT");
-
 	if (err) {
 		DBG("cannot set table filter chain %s policy ACCEPT, error %d",
 					chain_name, err);
@@ -2492,7 +2478,6 @@ static void firewall_failsafe(const char *chain_name, void *user_data)
 	}
 
 	err = __connman_iptables_commit(family, "filter");
-
 	if (err)
 		DBG("cannot commit table filter chain %s policy, error %d",
 					chain_name, err);
@@ -2526,7 +2511,6 @@ static int copy_new_dynamic_rules(struct firewall_context *dyn_ctx,
 
 		if (srv_ctx->enabled) {
 			err = enable_rule(new_rule);
-
 			if (err)
 				DBG("new rule not enabled %d", err);
 		}
@@ -2618,8 +2602,7 @@ static void firewall_config_removed(const char *config_file)
 					__connman_service_type2string(type));
 
 		err = remove_config_from_context(dynamic_rules[type],
-					config_file, false);
-
+							config_file, false);
 		if (err)
 			DBG("cannot remove deleted rules");
 	}
@@ -2632,7 +2615,6 @@ static void firewall_config_removed(const char *config_file)
 					config_file, (char*)key);
 
 		err = remove_config_from_context(ctx, config_file, true);
-
 		if (err)
 			DBG("cannot remove deleted rules");
 	}
@@ -2793,6 +2775,7 @@ static struct connman_access_firewall_policy *get_firewall_access_policy()
 		firewall_access_policy =
 				__connman_access_firewall_policy_create(NULL);
 	}
+
 	return firewall_access_policy;
 }
 
@@ -2814,7 +2797,6 @@ static DBusMessage *reload(DBusConnection *conn,
 	}
 
 	err = firewall_reload_configurations();
-
 	/* TODO proper error reporting if necessary/sensible */
 	if (err)
 		return __connman_error_failed(msg, err);
@@ -2894,13 +2876,11 @@ void __connman_firewall_pre_cleanup(void)
 
 	err = restore_policies(AF_INET, general_firewall->policies,
 				general_firewall->restore_policies);
-
 	if (err)
 		DBG("failed to restore IPv4 iptables policies, err %d", err);
 
 	err = restore_policies(AF_INET6, general_firewall->policiesv6,
 				general_firewall->restore_policiesv6);
-
 	if (err)
 		DBG("failed to restore IPv6 iptables policies, err %d", err);
 
